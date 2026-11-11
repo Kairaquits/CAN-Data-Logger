@@ -49,6 +49,7 @@ void can_generator(void *arg)
         if (sendStatus == errQUEUE_FULL)
         {
             printf("Queue was full\n");
+            return;
         }
         else
         {
@@ -59,14 +60,20 @@ void can_generator(void *arg)
     }
 }
 
-void can_log(void *arg){
+void can_logger(void *arg)
+{
+    CanFrame received_frame;
 
-    
-
+    while (1)
+    {
+        xQueueReceive(can_queue, &received_frame, portMAX_DELAY);
+        printf("Received CAN ID: 0x%X\n", (unsigned int)received_frame.can_id);
+    }
 }
 
 void app_main(void)
 {
     can_queue = xQueueCreate(10, sizeof(CanFrame));
     xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
+    xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);
 }

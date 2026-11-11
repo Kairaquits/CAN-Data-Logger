@@ -56,7 +56,7 @@ void can_generator(void *arg)
             printf("Frame queued successfully\n");
         }
 
-        vTaskDelay(pdMS_TO_TICKS(1000));
+        vTaskDelay(pdMS_TO_TICKS(1000)); /* remove after testing */
     }
 }
 

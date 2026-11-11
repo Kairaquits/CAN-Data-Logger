@@ -1,0 +1,5 @@
+[wokwi]
+version = 1
+firmware = 'build/can_logger_lut.bin'
+elf = 'build/can_logger_lut.elf'
+

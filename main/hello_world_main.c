@@ -20,13 +20,11 @@ Scheduler : decide when task gets cpu time
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
-#include "esp_chip_info.h"
-#include "esp_flash.h"
-#include "esp_system.h"
-
 QueueHandle_t can_queue = NULL;
+BaseType_t sendStatus;
 
-typedef struct {
+typedef struct
+{
     uint64_t timestamp;
     uint32_t can_id;
     uint8_t dlc;
@@ -34,31 +32,41 @@ typedef struct {
     bool extended;
 } CanFrame;
 
+void can_generator(void *arg)
+{
 
-void can_generator(void *arg){
-    
     CanFrame frame = {
-    .timestamp = 1000000,
-    .can_id = 0x123,
-    .dlc = 2,
-    .data = {0xAA, 0xBB},
-    .extended = false
-    };
+        .timestamp = 1000000,
+        .can_id = 0x123,
+        .dlc = 2,
+        .data = {0xAA, 0xBB},
+        .extended = false};
 
-    while(1)
+    while (1)
     {
         printf("Mock CAN frame\n");
-        xQueueSend(can_queue, &frame,0); /*frame into queue: handle, item, wait for free space*/
+        sendStatus = xQueueSend(can_queue, &frame, 0); /*frame into queue: handle, item, wait for free space*/
+        if (sendStatus == errQUEUE_FULL)
+        {
+            printf("Queue was full\n");
+        }
+        else
+        {
+            printf("Frame queued successfully\n");
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1000));
     }
 }
 
+void can_log(void *arg){
+
+    
+
+}
 
 void app_main(void)
 {
-
-    xTaskCreate(can_generator, "can_generator", 4096,NULL,5,NULL);
     can_queue = xQueueCreate(10, sizeof(CanFrame));
-    
-
+    xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
 }

@@ -1,15 +1,21 @@
 {
   "version": 1,
-  "author": "CAN Logger",
+  "author": "Kani",
   "editor": "wokwi",
   "parts": [
-    {
-      "type": "wokwi-esp32-devkit-v1",
-      "id": "esp",
-      "top": 0,
-      "left": 0,
-      "attrs": {}
-    }
+    { "type": "board-esp32-devkit-c-v4", "id": "esp", "top": 48, "left": 72.04, "attrs": {} },
+    { "type": "wokwi-microsd-card", "id": "sd1", "top": 96.23, "left": -105.53, "attrs": {} }
   ],
-  "connections": []
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "sd1:GND", "esp:GND.1", "black", [ "h0" ] ],
+    [ "sd1:VCC", "esp:3V3", "red", [ "h0" ] ],
+    [ "sd1:SCK", "esp:18", "green", [ "h0" ] ],
+    [ "sd1:DO", "esp:19", "magenta", [ "h0" ] ],
+    [ "sd1:DI", "esp:23", "blue", [ "h0" ] ],
+    [ "sd1:CS", "esp:5", "pink", [ "h0" ] ],
+    [ "sd1:CD", "esp:27", "orange", [ "h0" ] ]
+  ],
+  "dependencies": {}
 }

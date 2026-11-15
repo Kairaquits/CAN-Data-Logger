@@ -20,6 +20,17 @@ Scheduler : decide when task gets cpu time
 #include "freertos/task.h"
 #include "freertos/queue.h"
 
+#include "driver/spi_common.h" // for configuring SPI
+#include "driver/sdspi_host.h" // esp-idf driver interface for communcation w/sd card
+#include "esp_vfs_fat.h" // for functions that moun FAT filesystems
+#include "sdmmc_cmd.h" // sd init. 
+
+#define PIN_NUM_MOSI 23
+#define PIN_NUM_MISO 19
+#define PIN_NUM_CLK  18
+#define PIN_NUM_CS   5
+#define PIN_NUM_CD   27
+
 QueueHandle_t can_queue = NULL;
 BaseType_t sendStatus;
 

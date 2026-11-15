@@ -15,6 +15,7 @@ Scheduler : decide when task gets cpu time
 #include <stdio.h>
 #include <inttypes.h>
 #include "sdkconfig.h"
+#include <esp_log.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -25,11 +26,15 @@ Scheduler : decide when task gets cpu time
 #include "esp_vfs_fat.h" // for functions that moun FAT filesystems
 #include "sdmmc_cmd.h" // sd init. 
 
+
 #define PIN_NUM_MOSI 23
 #define PIN_NUM_MISO 19
 #define PIN_NUM_CLK  18
 #define PIN_NUM_CS   5
 #define PIN_NUM_CD   27
+
+esp_err_t sd_status;
+
 
 QueueHandle_t can_queue = NULL;
 BaseType_t sendStatus;
@@ -84,6 +89,23 @@ void can_logger(void *arg)
 
 void app_main(void)
 {
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT(); 
+    
+    spi_bus_config_t bus_cfg = {
+    .miso_io_num = PIN_NUM_MISO,
+    .mosi_io_num = PIN_NUM_MOSI,
+    .sclk_io_num = PIN_NUM_CLK,
+    .quadwp_io_num = -1, // quad spi out of use.
+    .quadhd_io_num = -1
+    };
+
+    sd_status = spi_bus_initialize(host.slot, &bus_cfg, SDSPI_DEFAULT_DMA);
+    if (sd_status != ESP_OK) {
+        ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
+        return ;
+    }
+
+
     can_queue = xQueueCreate(10, sizeof(CanFrame));
     xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
     xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);

@@ -33,7 +33,8 @@ Scheduler : decide when task gets cpu time
 #define PIN_NUM_CS   5
 #define PIN_NUM_CD   27
 
-esp_err_t sd_status;
+#define MOUNT_POINT "/sdcard"
+
 
 
 QueueHandle_t can_queue = NULL;
@@ -89,8 +90,9 @@ void can_logger(void *arg)
 
 void app_main(void)
 {
-    sdmmc_host_t host = SDSPI_HOST_DEFAULT(); 
-    
+    esp_err_t ret;
+    sdmmc_host_t host = SDSPI_HOST_DEFAULT();
+     
     spi_bus_config_t bus_cfg = {
     .miso_io_num = PIN_NUM_MISO,
     .mosi_io_num = PIN_NUM_MOSI,
@@ -99,11 +101,37 @@ void app_main(void)
     .quadhd_io_num = -1
     };
 
-    sd_status = spi_bus_initialize(host.slot, &bus_cfg, SDSPI_DEFAULT_DMA);
-    if (sd_status != ESP_OK) {
+    esp_vfs_fat_sdmmc_mount_config_t mount_config = {
+    .format_if_mount_failed = false,
+    .max_files = 5,
+    .allocation_unit_size = 16 * 1024
+    };
+
+    ret = spi_bus_initialize(host.slot, &bus_cfg, SDSPI_DEFAULT_DMA);
+    if (ret != ESP_OK) {
         ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
         return ;
     }
+
+    sdmmc_card_t *card;
+
+    sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
+    slot_config.gpio_cs= PIN_NUM_CS;
+    slot_config.host_id = host.slot;
+
+    ESP_LOGI("SD_CARD", "Mounting filesystem");
+    ret = esp_vfs_fat_sdspi_mount(MOUNT_POINT, &host, &slot_config, &mount_config, &card);
+
+    if(ret!=ESP_OK){
+        if (ret == ESP_FAIL){
+            ESP_LOGE("SD_CARD", "Failed to mount filesystem");
+        }else{
+            ESP_LOGE("SD_CARD", "Failed to initialize the card");
+        }
+        
+    }
+
+    ESP_LOGI("SD_CARD", "Filesystem mounted");
 
 
     can_queue = xQueueCreate(10, sizeof(CanFrame));

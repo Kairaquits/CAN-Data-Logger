@@ -1,53 +1,110 @@
-| Supported Targets | ESP32 | ESP32-C2 | ESP32-C3 | ESP32-C5 | ESP32-C6 | ESP32-C61 | ESP32-H2 | ESP32-H21 | ESP32-H4 | ESP32-P4 | ESP32-S2 | ESP32-S3 | ESP32-S31 | Linux |
-| ----------------- | ----- | -------- | -------- | -------- | -------- | --------- | -------- | --------- | -------- | -------- | -------- | -------- | --------- | ----- |
 
-# Hello World Example
+## Testing the C Prototype on Linux and Windows
 
-Starts a FreeRTOS task to print "Hello World".
+A separate C prototype was developed to test CSV logging without requiring an ESP32 or SD card.
 
-(See the README.md file in the upper level 'examples' directory for more information about examples.)
+### 1. Install GCC
 
-## How to use example
+**Linux (Ubuntu/Debian):**
 
-Follow detailed instructions provided specifically for this example.
-
-Select the instructions depending on Espressif chip installed on your development board:
-
-- [ESP32 Getting Started Guide](https://docs.espressif.com/projects/esp-idf/en/stable/get-started/index.html)
-- [ESP32-S2 Getting Started Guide](https://docs.espressif.com/projects/esp-idf/en/latest/esp32s2/get-started/index.html)
-
-
-## Example folder contents
-
-The project **hello_world** contains one source file in C language [hello_world_main.c](main/hello_world_main.c). The file is located in folder [main](main).
-
-ESP-IDF projects are built using CMake. The project build configuration is contained in `CMakeLists.txt` files that provide set of directives and instructions describing the project's source files and targets (executable, library, or both).
-
-Below is short explanation of remaining files in the project folder.
-
-```
-├── CMakeLists.txt
-├── pytest_hello_world.py      Python script used for automated testing
-├── main
-│   ├── CMakeLists.txt
-│   └── hello_world_main.c
-└── README.md                  This is the file you are currently reading
+```bash
+sudo apt update
+sudo apt install build-essential
 ```
 
-For more information on structure and contents of ESP-IDF projects, please refer to Section [Build System](https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/build-system.html) of the ESP-IDF Programming Guide.
+**Windows:**
 
-## Troubleshooting
+Install GCC using [MSYS2](https://www.msys2.org/).
 
-* Program upload failure
+Open the MSYS2 UCRT64 terminal and run:
 
-    * Hardware connection is not correct: run `idf.py -p PORT monitor`, and reboot your board to see if there are any output logs.
-    * The baud rate for downloading is too high: lower your baud rate in the `menuconfig` menu, and try again.
+```bash
+pacman -S mingw-w64-ucrt-x86_64-gcc
+```
 
-## Technical support and feedback
+Verify the installation on either operating system:
 
-Please use the following feedback channels:
+```bash
+gcc --version
+```
 
-* For technical queries, go to the [esp32.com](https://esp32.com/) forum
-* For a feature request or bug report, create a [GitHub issue](https://github.com/espressif/esp-idf/issues)
+### 2. Navigate to the Prototype Directory
 
-We will get back to you as soon as possible.
+Open a terminal and navigate to the folder containing the C prototype.
+
+```bash
+cd path/to/prototype
+```
+
+The prototype contains:
+
+```text
+main.c
+can_logger.c
+can_logger.h
+```
+
+### 3. Compile
+
+**Linux:**
+
+```bash
+gcc -std=c11 -Wall -Wextra main.c can_logger.c -o logger
+```
+
+**Windows (MSYS2 UCRT64):**
+
+```bash
+gcc -std=c11 -Wall -Wextra main.c can_logger.c -o logger.exe
+```
+
+### 4. Run
+
+**Linux:**
+
+```bash
+./logger
+```
+
+**Windows (MSYS2 UCRT64):**
+
+```bash
+./logger.exe
+```
+
+The program generates test CAN frames and writes them into a CSV file.
+
+### 5. Check the Output
+
+If the program writes to `log.csv`:
+
+**Linux:**
+
+```bash
+cat log.csv
+```
+
+**Windows (MSYS2 UCRT64):**
+
+```bash
+cat log.csv
+```
+
+Alternatively, on Windows PowerShell:
+
+```powershell
+Get-Content log.csv
+```
+
+Expected example:
+
+```csv
+timestamp_us,can_id,dlc,data
+1000000,0x123,4,AA BB CC DD
+1000500,0x456,2,11 22
+1001000,0x18FF50E5,3,33 44 55
+```
+
+**Note:** The output filename depends on the filename specified in the prototype's `main.c`.
+
+This test verifies CSV formatting and basic file operations on Linux and Windows. It does not test FreeRTOS, SPI, or SD card performance.

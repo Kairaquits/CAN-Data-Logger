@@ -10,8 +10,8 @@ Task 1: get CAN frames
 Task 2: write to SD
 Scheduler : decide when task gets cpu time
 
-
 */
+
 #include <stdio.h>
 #include <inttypes.h>
 #include "sdkconfig.h"
@@ -22,20 +22,18 @@ Scheduler : decide when task gets cpu time
 #include "freertos/queue.h"
 
 #include "driver/spi_common.h" // for configuring SPI
-#include "driver/sdspi_host.h" // esp-idf driver interface for communcation w/sd card
-#include "esp_vfs_fat.h" // for functions that moun FAT filesystems
-#include "sdmmc_cmd.h" // sd init. 
+#include "driver/sdspi_host.h" // driver interface for communcation w/sd card
+#include "esp_vfs_fat.h"       // for functions that moun FAT filesystems
+#include "sdmmc_cmd.h"         // sd-card info and commands
 
-
+// definitions
 #define PIN_NUM_MOSI 23
 #define PIN_NUM_MISO 19
-#define PIN_NUM_CLK  18
-#define PIN_NUM_CS   5
-#define PIN_NUM_CD   27
+#define PIN_NUM_CLK 18
+#define PIN_NUM_CS 5
+#define PIN_NUM_CD 27
 
 #define MOUNT_POINT "/sdcard"
-
-
 
 QueueHandle_t can_queue = NULL;
 BaseType_t sendStatus;
@@ -81,59 +79,93 @@ void can_logger(void *arg)
 {
     CanFrame received_frame;
 
+    FILE *f = fopen(MOUNT_POINT "/log.csv", "w");
+
+    if (f == NULL)
+    {
+        ESP_LOGE("SD_CARD", "Failed to open log file");
+        vTaskDelete(NULL);
+        return;
+    }
+
+    fprintf(f, "timestamp,can_id,dlc,data\n");
+
     while (1)
     {
         xQueueReceive(can_queue, &received_frame, portMAX_DELAY);
-        printf("Received CAN ID: 0x%X\n", (unsigned int)received_frame.can_id);
+        fprintf(f, "%" PRIu64 ",0x%" PRIX32 ",%u,",
+                received_frame.timestamp,
+                received_frame.can_id,
+                (unsigned int)received_frame.dlc);
+
+        for (int i = 0; i < received_frame.dlc; i++)
+        {
+
+            fprintf(f, "%02X", received_frame.data[i]);
+
+            if (i < received_frame.dlc - 1)
+            {
+                fprintf(f, " ");
+            }
+        }
+        fprintf(f, "\n");
+        fflush(f);
     }
 }
 
 void app_main(void)
 {
     esp_err_t ret;
+
+    // configurations
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
-     
+
     spi_bus_config_t bus_cfg = {
-    .miso_io_num = PIN_NUM_MISO,
-    .mosi_io_num = PIN_NUM_MOSI,
-    .sclk_io_num = PIN_NUM_CLK,
-    .quadwp_io_num = -1, // quad spi out of use.
-    .quadhd_io_num = -1
-    };
+        .miso_io_num = PIN_NUM_MISO,
+        .mosi_io_num = PIN_NUM_MOSI,
+        .sclk_io_num = PIN_NUM_CLK,
+        .quadwp_io_num = -1, // quad spi out of use.
+        .quadhd_io_num = -1};
 
     esp_vfs_fat_sdmmc_mount_config_t mount_config = {
-    .format_if_mount_failed = false,
-    .max_files = 5,
-    .allocation_unit_size = 16 * 1024
-    };
+        .format_if_mount_failed = false,
+        .max_files = 3,
+        .allocation_unit_size = 16 * 1024};
 
+    // initialization
     ret = spi_bus_initialize(host.slot, &bus_cfg, SDSPI_DEFAULT_DMA);
-    if (ret != ESP_OK) {
+    if (ret != ESP_OK)
+    {
         ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
-        return ;
+        return;
     }
 
     sdmmc_card_t *card;
 
     sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
-    slot_config.gpio_cs= PIN_NUM_CS;
+    slot_config.gpio_cs = PIN_NUM_CS;
     slot_config.host_id = host.slot;
 
+    // mount
     ESP_LOGI("SD_CARD", "Mounting filesystem");
     ret = esp_vfs_fat_sdspi_mount(MOUNT_POINT, &host, &slot_config, &mount_config, &card);
 
-    if(ret!=ESP_OK){
-        if (ret == ESP_FAIL){
+    if (ret != ESP_OK)
+    {
+        if (ret == ESP_FAIL)
+        {
             ESP_LOGE("SD_CARD", "Failed to mount filesystem");
-        }else{
+        }
+        else
+        {
             ESP_LOGE("SD_CARD", "Failed to initialize the card");
         }
-        
+        return;
     }
 
     ESP_LOGI("SD_CARD", "Filesystem mounted");
 
-
+    // CAN tasks
     can_queue = xQueueCreate(10, sizeof(CanFrame));
     xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
     xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);

@@ -46,21 +46,3 @@ typedef struct {
     bool extended;
 } CanFrame;
 ```
-
-## Testing the C Prototype (Linux & Windows)
-
-
-### Requirements
-
-### Linux / Windows (C Prototype)
-- GCC compiler (C11 or later)
-- Linux (Ubuntu/Debian) or Windows (MSYS2)
-- Terminal or command-line interface
-
-### ESP32 Implementation
-- ESP32 development board or Wokwi simulator
-- ESP-IDF (v6.1)
-- FreeRTOS (included with ESP-IDF)
-- VS Code with ESP-IDF extension
-- Wokwi extension (for simulation)
-- SD card and SPI-compatible SD card module (for physical testing)

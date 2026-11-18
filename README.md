@@ -47,10 +47,10 @@ typedef struct {
 } CanFrame;
 ```
 
-# Testing the C Prototype (Linux & Windows)
+## Testing the C Prototype (Linux & Windows)
 
 
-## Requirements
+### Requirements
 
 ### Linux / Windows (C Prototype)
 - GCC compiler (C11 or later)

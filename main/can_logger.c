@@ -79,6 +79,27 @@ void can_generator(void *arg)
     }
 }
 
+
+void read_file(const char *path)
+{
+    FILE *f = fopen(path, "r");
+
+    if (f==NULL) {
+        ESP_LOGE("FILE", "File failed to open for reading");
+        return;
+    }
+
+    char fileContent[100];
+
+    while(fgets(fileContent, sizeof(fileContent), f)!= NULL){
+        printf("%s", fileContent);
+    }
+
+    fclose(f);
+
+
+}
+
 void can_logger(void *arg)
 {
     CanFrame received_frame;

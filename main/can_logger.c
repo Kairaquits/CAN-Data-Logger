@@ -10,6 +10,10 @@ Task 1: get CAN frames
 Task 2: write to SD
 Scheduler : decide when task gets cpu time
 
+CURRENT:
+- stop logic /close csv
+- file operations & multiple log files
+
 */
 
 #include <stdio.h>
@@ -110,6 +114,7 @@ void can_logger(void *arg)
         }
         fprintf(f, "\n");
         fflush(f);
+        printf("CAN frame logged on SD successfully\n");
     }
 }
 

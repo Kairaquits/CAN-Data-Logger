@@ -20,6 +20,7 @@ CURRENT:
 #include <inttypes.h>
 #include "sdkconfig.h"
 #include <esp_log.h>
+#include <unistd.h> 
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -79,24 +80,51 @@ void can_generator(void *arg)
     }
 }
 
-
 void read_file(const char *path)
 {
     FILE *f = fopen(path, "r");
 
-    if (f==NULL) {
+    if (f == NULL)
+    {
         ESP_LOGE("FILE", "File failed to open for reading");
         return;
     }
 
     char fileContent[100];
 
-    while(fgets(fileContent, sizeof(fileContent), f)!= NULL){
+    while (fgets(fileContent, sizeof(fileContent), f) != NULL)
+    {
         printf("%s", fileContent);
     }
 
     fclose(f);
+}
 
+void append_file(const char *path, const char *data)
+{
+    FILE *f = fopen(path, "a");
+
+    if (f == NULL)
+    {
+        ESP_LOGE("FILE", "File failed to open for reading");
+        return;
+    }
+
+    fprintf(f, "%s", data);
+
+    fclose(f);
+}
+
+void delete_file( const char *path)
+{
+
+    if (unlink(path)!=0)
+    {
+        ESP_LOGE("FILE", "Failed to delete file");
+        return;
+    }
+
+    printf("File deleted successfully!\n");
 
 }
 

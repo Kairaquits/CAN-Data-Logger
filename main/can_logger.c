@@ -17,6 +17,7 @@ CURRENT:
 */
 
 #include <stdio.h>
+#include <stdbool.h>
 #include <inttypes.h>
 #include "sdkconfig.h"
 #include <esp_log.h>
@@ -43,7 +44,24 @@ CURRENT:
 #define MOUNT_POINT "/sdcard"
 
 QueueHandle_t can_queue = NULL;
+TaskHandle_t logger_task_handle = NULL;
 BaseType_t sendStatus;
+
+typedef struct
+{
+    bool initialized;
+    bool logging_active;
+    FILE *file;
+    uint32_t dropped_frames;
+    
+} CanLogger;
+
+CanLogger logger = {
+    .initialized = false,
+    .logging_active = false,
+    .file = NULL,
+    .dropped_frames = 0
+};
 
 typedef struct
 {
@@ -117,30 +135,28 @@ void append_file(const char *path, const char *data)
     fclose(f);
 }
 
-void delete_file( const char *path)
+void delete_file(const char *path)
 {
 
-    if (unlink(path)!=0)
+    if (unlink(path) != 0)
     {
         ESP_LOGE("FILE", "Failed to delete file");
         return;
     }
 
     printf("File deleted successfully!\n");
-
 }
 
 void rename_file(const char *old_path, const char *new_path)
 {
 
-    if (rename(old_path, new_path) != 0){
+    if (rename(old_path, new_path) != 0)
+    {
         ESP_LOGE("FILE", "Failed to rename file");
         return;
     }
 
     printf("File renamed to %s\n", new_path);
-
-
 }
 
 void create_dir(const char *path)
@@ -165,53 +181,116 @@ void list_files(const char *path)
         return;
     }
 
-    while((entry = readdir(dir))!=NULL)
+    while ((entry = readdir(dir)) != NULL)
     {
         printf("%s\n", entry->d_name);
-
     }
     closedir(dir);
-
 }
 
 void can_logger(void *arg)
 {
     CanFrame received_frame;
 
-    FILE *f = fopen(MOUNT_POINT "/log.csv", "w");
-
-    if (f == NULL)
-    {
-        ESP_LOGE("SD_CARD", "Failed to open log file");
-        vTaskDelete(NULL);
-        return;
-    }
-
-    fprintf(f, "timestamp,can_id,dlc,data\n");
-
     while (1)
     {
-        xQueueReceive(can_queue, &received_frame, portMAX_DELAY);
-        fprintf(f, "%" PRIu64 ",0x%" PRIX32 ",%u,",
-                received_frame.timestamp,
-                received_frame.can_id,
-                (unsigned int)received_frame.dlc);
 
-        for (int i = 0; i < received_frame.dlc; i++)
+        if (xQueueReceive(can_queue, &received_frame, pdMS_TO_TICKS(10)) == pdPASS)
         {
 
-            fprintf(f, "%02X", received_frame.data[i]);
+            fprintf(logger.file, "%" PRIu64 ",0x%" PRIX32 ",%u,",
+                    received_frame.timestamp,
+                    received_frame.can_id,
+                    (unsigned int)received_frame.dlc);
 
-            if (i < received_frame.dlc - 1)
+            for (int i = 0; i < received_frame.dlc; i++)
             {
-                fprintf(f, " ");
+
+                fprintf(logger.file, "%02X", received_frame.data[i]);
+
+                if (i < received_frame.dlc - 1)
+                {
+                    fprintf(logger.file, " ");
+                }
             }
+            fprintf(logger.file, "\n");
+            fflush(logger.file);
+            printf("CAN frame logged on SD successfully\n");
+
         }
-        fprintf(f, "\n");
-        fflush(f);
-        printf("CAN frame logged on SD successfully\n");
+
+        if(ulTaskNotifyTake(pdTRUE,0)>0)
+        {
+
+            
+
+
+        }
+
     }
 }
+
+
+int can_logger_start(CanLogger *logger, const char *filename)
+{
+    if (!logger->initialized)
+    {
+        ESP_LOGE("LOGGER", "Logger not initialized");
+        return 1;
+    }
+
+    if (logger->file != NULL)
+    {
+        ESP_LOGE("LOGGER", "Logging session already active");
+        return 1;
+    }
+
+    logger->file = fopen(filename, "w");
+
+    if (logger->file == NULL)
+    {
+        ESP_LOGE("LOGGER", "Failed to open log file");
+        return 1;
+    }
+
+    fprintf(logger->file, "timestamp_us,can_id,dlc,data\n");
+    logger->logging_active = true;
+
+    return 0;
+}
+
+
+int can_logger_log(CanLogger *logger, const CanFrame *frame)
+{
+    if (!logger->initialized || !logger->logging_active || logger->file == NULL || frame->dlc > 8)
+    {
+        printf("Can't log with improper initialization or structure.");
+        return 1;
+    }
+
+    if (xQueueSend(can_queue, frame, 0) != pdPASS)
+    {
+        logger->dropped_frames++;
+        return 1;
+    }
+
+    return 0;
+
+
+}
+
+void can_logger_stop(CanLogger *logger)
+{
+    if (logger->logging_active)
+    {
+        logger-> logging_active = false;
+        xTaskNotifyGive(logger_task_handle);
+        
+    }
+}
+
+
+
 
 void app_main(void)
 {
@@ -265,8 +344,28 @@ void app_main(void)
 
     ESP_LOGI("SD_CARD", "Filesystem mounted");
 
+
+    /*
+    create_dir(MOUNT_POINT "/logs");
+    append_file(MOUNT_POINT "/logs/test.csv", "Hello\n");
+    append_file(MOUNT_POINT "/logs/test.csv", "Testing SD card\n");
+    read_file(MOUNT_POINT "/logs/test.csv");
+    list_files(MOUNT_POINT "/logs");
+    rename_file(MOUNT_POINT "/logs/test.csv", MOUNT_POINT "/logs/new.csv");
+    list_files(MOUNT_POINT "/logs");
+    delete_file(MOUNT_POINT "/logs/new.csv");
+    list_files(MOUNT_POINT "/logs");
+    */
+
     // CAN tasks
     can_queue = xQueueCreate(10, sizeof(CanFrame));
-    xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
-    xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);
+    if (can_queue == NULL)
+    {
+        ESP_LOGE("LOGGER", "Failed to create queue");
+        return;
+    }
+    
+    logger.initialized = true;
+    // xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
+    // xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);
 }

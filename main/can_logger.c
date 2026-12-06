@@ -20,7 +20,9 @@ CURRENT:
 #include <inttypes.h>
 #include "sdkconfig.h"
 #include <esp_log.h>
-#include <unistd.h> 
+#include <unistd.h>
+#include <sys/stat.h>
+#include <dirent.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -125,6 +127,50 @@ void delete_file( const char *path)
     }
 
     printf("File deleted successfully!\n");
+
+}
+
+void rename_file(const char *old_path, const char *new_path)
+{
+
+    if (rename(old_path, new_path) != 0){
+        ESP_LOGE("FILE", "Failed to rename file");
+        return;
+    }
+
+    printf("File renamed to %s\n", new_path);
+
+
+}
+
+void create_dir(const char *path)
+{
+    if (mkdir(path, 0777) != 0)
+    {
+        ESP_LOGE("DIR", "Failed to create directory");
+        return;
+    }
+
+    printf("Directory created successfully\n");
+}
+
+void list_files(const char *path)
+{
+    DIR *dir = opendir(path);
+    struct dirent *entry;
+
+    if (dir == NULL)
+    {
+        ESP_LOGE("DIR", "Failed to open directory");
+        return;
+    }
+
+    while((entry = readdir(dir))!=NULL)
+    {
+        printf("%s\n", entry->d_name);
+
+    }
+    closedir(dir);
 
 }
 

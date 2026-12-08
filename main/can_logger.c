@@ -17,6 +17,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/queue.h"
+#include "freertos/semphr.h"
 
 #include "driver/spi_common.h" // for configuring SPI
 #include "driver/sdspi_host.h" // driver interface for communcation w/sd card
@@ -34,6 +35,9 @@
 
 QueueHandle_t can_queue = NULL;
 TaskHandle_t logger_task_handle = NULL;
+/* synchronization clock to prevent race conditions, only one task holds lock at a time (mutex)*/
+SemaphoreHandle_t logger_lock = NULL; /* identify mutex */
+SemaphoreHandle_t file_closed_signal = NULL;
 
 typedef struct
 {
@@ -220,7 +224,11 @@ void can_logger(void *arg)
 
             fflush(logger.file);
             fclose(logger.file);
+
+            xSemaphoreTake(logger_lock,portMAX_DELAY);
             logger.file = NULL;
+            xSemaphoreGive(logger_lock);
+            xSemaphoreGive(file_closed_signal);
         }
     }
 }
@@ -248,35 +256,62 @@ int can_logger_start(CanLogger *logger, const char *filename)
     }
 
     fprintf(logger->file, "timestamp_us,can_id,dlc,data\n");
+
+    xSemaphoreTake(logger_lock, portMAX_DELAY);
     logger->logging_active = true;
+    xSemaphoreGive(logger_lock);
 
     return 0;
 }
 
 int can_logger_log(CanLogger *logger, const CanFrame *frame)
 {
-    if (!logger->initialized || !logger->logging_active || logger->file == NULL || frame->dlc > 8)
+    if (!logger->initialized || frame == NULL || frame->dlc > 8)
     {
-        printf("Can't log with improper initialization or structure.");
         return 1;
+    }
+
+    if (xSemaphoreTake(logger_lock, 0) == pdFALSE)
+    {
+        return 1;
+    }
+
+    if (logger->logging_active == false){
+        xSemaphoreGive(logger_lock);
+        return 1; 
     }
 
     if (xQueueSend(can_queue, frame, 0) != pdPASS)
     {
         logger->dropped_frames++;
+        xSemaphoreGive(logger_lock); /* can't be queued */
         return 1;
     }
 
+    xSemaphoreGive(logger_lock); /* successfully queued */
     return 0;
 }
 
 void can_logger_stop(CanLogger *logger)
 {
-    if (logger->logging_active)
+    if (!logger->initialized)
     {
-        logger->logging_active = false;
-        xTaskNotifyGive(logger_task_handle);
+        return;
     }
+
+    xSemaphoreTake(logger_lock, portMAX_DELAY);
+
+    if (!logger->logging_active)
+    {
+        xSemaphoreGive(logger_lock);
+        return;
+    }
+
+    logger->logging_active = false;
+
+    xSemaphoreGive(logger_lock);
+    xTaskNotifyGive(logger_task_handle);
+    xSemaphoreTake(file_closed_signal, portMAX_DELAY);
 }
 
 void app_main(void)
@@ -348,6 +383,21 @@ void app_main(void)
     if (can_queue == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create queue");
+        return;
+    }
+
+    logger_lock = xSemaphoreCreateMutex();
+    if (logger_lock == NULL)
+    {
+        ESP_LOGE("MUTEX", "Failed to create lock");
+        return;
+    }
+
+    file_closed_signal = xSemaphoreCreateBinary();
+
+    if (file_closed_signal == NULL)
+    {
+        ESP_LOGE("LOGGER", "Failed to create stop signal");
         return;
     }
 

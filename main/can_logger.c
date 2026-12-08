@@ -4,7 +4,6 @@
  * SPDX-License-Identifier: CC0-1.0
  */
 
-
 #include <stdio.h>
 #include <stdbool.h>
 #include <inttypes.h>
@@ -34,11 +33,16 @@
 
 #define MOUNT_POINT "/sdcard"
 
+// signals
+#define LOGGER_STOP 'S'  // finish write & close
+#define LOGGER_FLUSH 'F' // flush data, keep file open
+
 QueueHandle_t can_queue = NULL;
 TaskHandle_t logger_task_handle = NULL;
+
 /* synchronization clock to prevent race conditions, only one task holds lock at a time (mutex)*/
 SemaphoreHandle_t logger_lock = NULL; /* identify mutex */
-SemaphoreHandle_t file_closed_signal = NULL;
+SemaphoreHandle_t operation_done_signal = NULL;
 
 typedef struct
 {
@@ -212,23 +216,36 @@ void can_logger(void *arg)
         if (xQueueReceive(can_queue, &received_frame, pdMS_TO_TICKS(10)) == pdPASS)
         {
             write_frame(logger.file, &received_frame);
-        
         }
 
-        if (ulTaskNotifyTake(pdTRUE, 0) > 0)
+        uint32_t command;
+
+        if (xTaskNotifyWait(0, UINT32_MAX, &command, 0) == pdTRUE)
         {
             while (xQueueReceive(can_queue, &received_frame, 0) == pdPASS)
             {
-                write_frame(logger.file, &received_frame);
+                UBaseType_t pending_frames = uxQueueMessagesWaiting(can_queue);
+
+                for (UBaseType_t i = 0; i < pending_frames; i++)
+                {
+                    if (xQueueReceive(can_queue, &received_frame, 0) == pdPASS)
+                    {
+                        write_frame(logger.file, &received_frame);
+                    }
+                }
             }
 
             fflush(logger.file);
-            fclose(logger.file);
 
-            xSemaphoreTake(logger_lock,portMAX_DELAY);
-            logger.file = NULL;
-            xSemaphoreGive(logger_lock);
-            xSemaphoreGive(file_closed_signal);
+            if (command == LOGGER_STOP)
+            {
+                fclose(logger.file);
+                xSemaphoreTake(logger_lock, portMAX_DELAY);
+                logger.file = NULL;
+                xSemaphoreGive(logger_lock);
+            }
+
+            xSemaphoreGive(operation_done_signal);
         }
     }
 }
@@ -255,7 +272,8 @@ int can_logger_start(CanLogger *logger, const char *filename)
         return 1;
     }
 
-    if (setvbuf(logger->file, NULL, _IOFBF, 8192) != 0){ /* accumulate frames into buffer for batch-writing, 8KB buffer size*/
+    if (setvbuf(logger->file, NULL, _IOFBF, 8192) != 0)
+    { /* accumulate frames into buffer for batch-writing, 8KB buffer size*/
         ESP_LOGE("BUFFER", "Buffer configuration unsuccessful");
         fclose(logger->file);
         logger->file = NULL;
@@ -284,9 +302,10 @@ int can_logger_log(CanLogger *logger, const CanFrame *frame)
         return 1;
     }
 
-    if (logger->logging_active == false){
+    if (logger->logging_active == false)
+    {
         xSemaphoreGive(logger_lock);
-        return 1; 
+        return 1;
     }
 
     if (xQueueSend(can_queue, frame, 0) != pdPASS)
@@ -303,6 +322,11 @@ int can_logger_log(CanLogger *logger, const CanFrame *frame)
 uint32_t get_dropped_frames(CanLogger *logger)
 {
     return logger->dropped_frames;
+}
+
+bool can_logger_ready(CanLogger *logger)
+{
+    return logger->initialized;
 }
 
 void can_logger_stop(CanLogger *logger)
@@ -323,8 +347,28 @@ void can_logger_stop(CanLogger *logger)
     logger->logging_active = false;
 
     xSemaphoreGive(logger_lock);
-    xTaskNotifyGive(logger_task_handle);
-    xSemaphoreTake(file_closed_signal, portMAX_DELAY);
+    xTaskNotify(logger_task_handle, LOGGER_STOP, eSetValueWithOverwrite);
+    xSemaphoreTake(operation_done_signal, portMAX_DELAY);
+}
+
+void can_logger_flush(CanLogger *logger)
+{
+    if (!logger->initialized)
+    {
+        return;
+    }
+
+    xSemaphoreTake(logger_lock, portMAX_DELAY);
+
+    if (!logger->logging_active)
+    {
+        xSemaphoreGive(logger_lock);
+        return;
+    }
+
+    xSemaphoreGive(logger_lock);
+    xTaskNotify(logger_task_handle, LOGGER_FLUSH, eSetValueWithOverwrite);
+    xSemaphoreTake(operation_done_signal, portMAX_DELAY);
 }
 
 void app_main(void)
@@ -406,9 +450,9 @@ void app_main(void)
         return;
     }
 
-    file_closed_signal = xSemaphoreCreateBinary();
+    operation_done_signal = xSemaphoreCreateBinary();
 
-    if (file_closed_signal == NULL)
+    if (operation_done_signal == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create stop signal");
         return;

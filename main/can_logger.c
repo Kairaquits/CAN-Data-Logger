@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <stdatomic.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -44,7 +45,7 @@ typedef struct
     bool initialized;
     bool logging_active;
     FILE *file;
-    uint32_t dropped_frames;
+    _Atomic uint32_t dropped_frames; /* count dropped frame without mutex*/
 
 } CanLogger;
 
@@ -273,6 +274,7 @@ int can_logger_log(CanLogger *logger, const CanFrame *frame)
 
     if (xSemaphoreTake(logger_lock, 0) == pdFALSE)
     {
+        logger->dropped_frames++;
         return 1;
     }
 
@@ -290,6 +292,11 @@ int can_logger_log(CanLogger *logger, const CanFrame *frame)
 
     xSemaphoreGive(logger_lock); /* successfully queued */
     return 0;
+}
+
+uint32_t get_dropped_frames(CanLogger *logger)
+{
+    return logger->dropped_frames;
 }
 
 void can_logger_stop(CanLogger *logger)

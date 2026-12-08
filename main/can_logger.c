@@ -212,8 +212,7 @@ void can_logger(void *arg)
         if (xQueueReceive(can_queue, &received_frame, pdMS_TO_TICKS(10)) == pdPASS)
         {
             write_frame(logger.file, &received_frame);
-            fflush(logger.file);
-            printf("CAN frame logged on SD successfully\n");
+        
         }
 
         if (ulTaskNotifyTake(pdTRUE, 0) > 0)
@@ -253,6 +252,13 @@ int can_logger_start(CanLogger *logger, const char *filename)
     if (logger->file == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to open log file");
+        return 1;
+    }
+
+    if (setvbuf(logger->file, NULL, _IOFBF, 8192) != 0){ /* accumulate frames into buffer for batch-writing, 8KB buffer size*/
+        ESP_LOGE("BUFFER", "Buffer configuration unsuccessful");
+        fclose(logger->file);
+        logger->file = NULL;
         return 1;
     }
 

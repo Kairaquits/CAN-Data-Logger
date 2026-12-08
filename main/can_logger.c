@@ -4,6 +4,7 @@
  * SPDX-License-Identifier: CC0-1.0
  */
 
+#include "can_logger.h"
 #include <stdio.h>
 #include <stdbool.h>
 #include <inttypes.h>
@@ -44,58 +45,33 @@ TaskHandle_t logger_task_handle = NULL;
 SemaphoreHandle_t logger_lock = NULL; /* identify mutex */
 SemaphoreHandle_t operation_done_signal = NULL;
 
-typedef struct
-{
-    bool initialized;
-    bool logging_active;
-    FILE *file;
-    _Atomic uint32_t dropped_frames; /* count dropped frame without mutex*/
-
-} CanLogger;
-
 CanLogger logger = {
     .initialized = false,
     .logging_active = false,
     .file = NULL,
-    .dropped_frames = 0};
+    .dropped_frames = 0
+};
 
-typedef struct
-{
-    uint64_t timestamp;
-    uint32_t can_id;
-    uint8_t dlc;
-    uint8_t data[8];
-    bool extended;
-} CanFrame;
 
 int can_logger_log(CanLogger *logger, const CanFrame *frame);
 
-void can_generator(void *arg)
+void create_file(const char *path) // suggested in deliverables list, can be removed
 {
+    FILE *f = fopen(path, "a");
 
-    CanFrame frame = {
-        .timestamp = 1000000,
-        .can_id = 0x123,
-        .dlc = 2,
-        .data = {0xAA, 0xBB},
-        .extended = false};
-
-    while (1)
+    if (f == NULL)
     {
-        printf("Mock CAN frame\n");
-        int status = can_logger_log(&logger, &frame);
-
-        if (status == 1)
-        {
-            printf("Frame not queued\n");
-        }
-        else
-        {
-            printf("Frame queued successfully\n");
-        }
-
-        vTaskDelay(pdMS_TO_TICKS(1000)); /* remove after testing */
+        ESP_LOGE("FILE", "Failed to create file");
+        return;
     }
+
+    if (fclose(f) != 0)
+    {
+        ESP_LOGE("FILE", "Failed to close file");
+        return;
+    }
+
+    printf("File ready successfully\n");
 }
 
 void read_file(const char *path)
@@ -371,7 +347,9 @@ void can_logger_flush(CanLogger *logger)
     xSemaphoreTake(operation_done_signal, portMAX_DELAY);
 }
 
-void app_main(void)
+
+
+int can_logger_init(void)
 {
     esp_err_t ret;
 
@@ -395,7 +373,7 @@ void app_main(void)
     if (ret != ESP_OK)
     {
         ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
-        return;
+        return 1;
     }
 
     sdmmc_card_t *card;
@@ -418,36 +396,24 @@ void app_main(void)
         {
             ESP_LOGE("SD_CARD", "Failed to initialize the card");
         }
-        return;
+        return 1;
     }
 
     ESP_LOGI("SD_CARD", "Filesystem mounted");
 
-    /*
-    create_dir(MOUNT_POINT "/logs");
-    append_file(MOUNT_POINT "/logs/test.csv", "Hello\n");
-    append_file(MOUNT_POINT "/logs/test.csv", "Testing SD card\n");
-    read_file(MOUNT_POINT "/logs/test.csv");
-    list_files(MOUNT_POINT "/logs");
-    rename_file(MOUNT_POINT "/logs/test.csv", MOUNT_POINT "/logs/new.csv");
-    list_files(MOUNT_POINT "/logs");
-    delete_file(MOUNT_POINT "/logs/new.csv");
-    list_files(MOUNT_POINT "/logs");
-    */
-
     // CAN tasks
-    can_queue = xQueueCreate(10, sizeof(CanFrame));
+    can_queue = xQueueCreate(600, sizeof(CanFrame));
     if (can_queue == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create queue");
-        return;
+        return 1;
     }
 
     logger_lock = xSemaphoreCreateMutex();
     if (logger_lock == NULL)
     {
         ESP_LOGE("MUTEX", "Failed to create lock");
-        return;
+        return 1;
     }
 
     operation_done_signal = xSemaphoreCreateBinary();
@@ -455,10 +421,20 @@ void app_main(void)
     if (operation_done_signal == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create stop signal");
-        return;
+        return 1;
+    }
+
+    if (xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, &logger_task_handle) != pdPASS)
+    {
+        ESP_LOGE("LOGGER", "Failed to create task");
+        return 1;
     }
 
     logger.initialized = true;
+
+    return 0;
     // xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
-    // xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, NULL);
+    
 }
+
+

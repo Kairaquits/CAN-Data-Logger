@@ -2,7 +2,6 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-
 void can_generator(void *arg) // mock
 {
 
@@ -13,7 +12,7 @@ void can_generator(void *arg) // mock
         .data = {0xAA, 0xBB},
         .extended = false};
 
-    while (1)
+    for (int i = 0; i < 10; i++)
     {
         printf("Mock CAN frame\n");
         int status = can_logger_log(&logger, &frame);
@@ -29,6 +28,11 @@ void can_generator(void *arg) // mock
 
         vTaskDelay(pdMS_TO_TICKS(1000)); /* remove after testing */
     }
+
+    // testing stop & csv content
+    can_logger_stop(&logger);
+    read_file("/sdcard/log.csv");
+    vTaskDelete(NULL); // terminate mock generator task
 }
 
 void app_main(void)
@@ -39,11 +43,32 @@ void app_main(void)
         return;
     }
 
+    // testing file operations
+
+    /*
+    create_dir("/sdcard/test");
+    create_file("/sdcard/test/example.txt");
+    append_file("/sdcard/test/example.txt", "Hello World\n");
+    read_file("/sdcard/test/example.txt");
+
+    list_files("/sdcard/test");
+
+    rename_file("/sdcard/test/example.txt", "/sdcard/test/new.txt");
+    list_files("/sdcard/test");
+
+    delete_file("/sdcard/test/new.txt");
+    list_files("/sdcard/test");
+    */
+   
     if (can_logger_start(&logger, "/sdcard/log.csv") != 0)
     {
         printf("Failed to start logging.\n");
         return;
     }
 
-    xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL); // to start mock receiver
+    if (xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL) != pdPASS)
+    {
+        printf("Failed to create mock CAN generator task.\n");
+        can_logger_stop(&logger);
+    }
 }

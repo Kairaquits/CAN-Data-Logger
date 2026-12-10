@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <errno.h>
 #include <stdatomic.h>
 
 #include "freertos/FreeRTOS.h"
@@ -91,7 +92,15 @@ void read_file(const char *path)
         printf("%s", fileContent);
     }
 
-    fclose(f);
+    if (ferror(f))
+    {
+        ESP_LOGE("FILE", "Failed while reading file");
+    }
+
+    if (fclose(f) != 0)
+    {
+        ESP_LOGE("FILE", "Failed to close file after reading");
+    }
 }
 
 void append_file(const char *path, const char *data)
@@ -104,9 +113,20 @@ void append_file(const char *path, const char *data)
         return;
     }
 
-    fprintf(f, "%s", data);
+    if (fprintf(f, "%s", data) < 0)
+    {
+        ESP_LOGE("FILE", "Failed to append to file");
+    }
 
-    fclose(f);
+    if (ferror(f))
+    {
+        ESP_LOGE("FILE", "File stream error while appending");
+    }
+
+    if (fclose(f) != 0)
+    {
+        ESP_LOGE("FILE", "Failed to close file after appending");
+    }
 }
 
 void delete_file(const char *path)
@@ -155,31 +175,61 @@ void list_files(const char *path)
         return;
     }
 
-    while ((entry = readdir(dir)) != NULL)
+    while (true)
     {
+        errno = 0;
+        entry = readdir(dir);
+        if (entry == NULL)
+        {
+            if (errno != 0)
+            {
+                ESP_LOGE("DIR", "Failed to read directory");
+            }
+            break;
+        }
+
         printf("%s\n", entry->d_name);
     }
-    closedir(dir);
+
+    if (closedir(dir) != 0)
+    {
+        ESP_LOGE("DIR", "Failed to close directory");
+    }
 }
 
-void write_frame(FILE *file, const CanFrame *frame)
+static bool write_frame(FILE *file, const CanFrame *frame)
 {
-    fprintf(file, "%" PRIu64 ",0x%" PRIX32 ",%u,",
-            frame->timestamp,
-            frame->can_id,
-            (unsigned int)frame->dlc);
+    if (file == NULL || frame == NULL ||
+        fprintf(file, "%" PRIu64 ",0x%" PRIX32 ",%u,",
+                frame->timestamp,
+                frame->can_id,
+                (unsigned int)frame->dlc) < 0)
+    {
+        return false;
+    }
 
     for (int i = 0; i < frame->dlc; i++)
     {
-        fprintf(file, "%02X", frame->data[i]);
+        if (fprintf(file, "%02X", frame->data[i]) < 0)
+        {
+            return false;
+        }
 
         if (i < frame->dlc - 1)
         {
-            fprintf(file, " ");
+            if (fprintf(file, " ") < 0)
+            {
+                return false;
+            }
         }
     }
 
-    fprintf(file, "\n");
+    if (fprintf(file, "\n") < 0)
+    {
+        return false;
+    }
+
+    return ferror(file) == 0;
 }
 
 void can_logger(void *arg)
@@ -191,37 +241,58 @@ void can_logger(void *arg)
 
         if (xQueueReceive(can_queue, &received_frame, pdMS_TO_TICKS(10)) == pdPASS)
         {
-            write_frame(logger.file, &received_frame);
+            if (!write_frame(logger.file, &received_frame))
+            {
+                ESP_LOGE("LOGGER", "Failed to write CAN frame to SD card");
+            }
         }
 
         uint32_t command;
 
         if (xTaskNotifyWait(0, UINT32_MAX, &command, 0) == pdTRUE)
         {
-            while (xQueueReceive(can_queue, &received_frame, 0) == pdPASS)
+            UBaseType_t pending_frames = uxQueueMessagesWaiting(can_queue);
+            for (UBaseType_t i = 0; i< pending_frames; i++)
             {
-                UBaseType_t pending_frames = uxQueueMessagesWaiting(can_queue);
-
-                for (UBaseType_t i = 0; i < pending_frames; i++)
+                if (!write_frame(logger.file, &received_frame))
                 {
-                    if (xQueueReceive(can_queue, &received_frame, 0) == pdPASS)
-                    {
-                        write_frame(logger.file, &received_frame);
-                    }
+                    ESP_LOGE("LOGGER", "Failed to write queued CAN frame to SD card");
                 }
             }
 
-            fflush(logger.file);
-
-            if (command == LOGGER_STOP)
+            if (logger.file != NULL)
             {
-                fclose(logger.file);
-                xSemaphoreTake(logger_lock, portMAX_DELAY);
-                logger.file = NULL;
-                xSemaphoreGive(logger_lock);
+                if (fflush(logger.file) != 0)
+                {
+                    ESP_LOGE("LOGGER", "Failed to flush log file");
+                }
+
+                if (ferror(logger.file))
+                {
+                    ESP_LOGE("LOGGER", "Log file stream error during flush");
+                }
+
+                if (command == LOGGER_STOP)
+                {
+                    if (fclose(logger.file) != 0)
+                    {
+                        ESP_LOGE("LOGGER", "Failed to close log file");
+                    }
+
+                    xSemaphoreTake(logger_lock, portMAX_DELAY);
+                    logger.file = NULL;
+                    xSemaphoreGive(logger_lock);
+                }
+            }
+            else
+            {
+                ESP_LOGE("LOGGER", "Received file operation command without an open log file");
             }
 
-            xSemaphoreGive(operation_done_signal);
+            if (xSemaphoreGive(operation_done_signal) != pdTRUE)
+            {
+                ESP_LOGE("LOGGER", "Failed to signal file operation completion");
+            }
         }
     }
 }
@@ -251,12 +322,25 @@ int can_logger_start(CanLogger *logger, const char *filename)
     if (setvbuf(logger->file, NULL, _IOFBF, 8192) != 0)
     { /* accumulate frames into buffer for batch-writing, 8KB buffer size*/
         ESP_LOGE("BUFFER", "Buffer configuration unsuccessful");
-        fclose(logger->file);
+        if (fclose(logger->file) != 0)
+        {
+            ESP_LOGE("LOGGER", "Failed to close log file after buffer setup failure");
+        }
         logger->file = NULL;
         return 1;
     }
 
-    fprintf(logger->file, "timestamp_us,can_id,dlc,data\n");
+    int header_result = fprintf(logger->file, "timestamp_us,can_id,dlc,data\n");
+    if (header_result < 0 || ferror(logger->file))
+    {
+        ESP_LOGE("LOGGER", "Failed to write CSV header");
+        if (fclose(logger->file) != 0)
+        {
+            ESP_LOGE("LOGGER", "Failed to close log file after header write failure");
+        }
+        logger->file = NULL;
+        return 1;
+    }
 
     xSemaphoreTake(logger_lock, portMAX_DELAY);
     logger->logging_active = true;
@@ -352,6 +436,9 @@ void can_logger_flush(CanLogger *logger)
 int can_logger_init(void)
 {
     esp_err_t ret;
+    bool bus_initialized = false;
+    bool filesystem_mounted = false;
+    sdmmc_card_t *card = NULL;
 
     // configurations
     sdmmc_host_t host = SDSPI_HOST_DEFAULT();
@@ -373,10 +460,9 @@ int can_logger_init(void)
     if (ret != ESP_OK)
     {
         ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
-        return 1;
+        goto cleanup;
     }
-
-    sdmmc_card_t *card;
+    bus_initialized = true;
 
     sdspi_device_config_t slot_config = SDSPI_DEVICE_CONFIG_DEFAULT();
     slot_config.gpio_cs = PIN_NUM_CS;
@@ -396,8 +482,9 @@ int can_logger_init(void)
         {
             ESP_LOGE("SD_CARD", "Failed to initialize the card");
         }
-        return 1;
+        goto cleanup;
     }
+    filesystem_mounted = true;
 
     ESP_LOGI("SD_CARD", "Filesystem mounted");
 
@@ -406,14 +493,14 @@ int can_logger_init(void)
     if (can_queue == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create queue");
-        return 1;
+        goto cleanup;
     }
 
     logger_lock = xSemaphoreCreateMutex();
     if (logger_lock == NULL)
     {
         ESP_LOGE("MUTEX", "Failed to create lock");
-        return 1;
+        goto cleanup;
     }
 
     operation_done_signal = xSemaphoreCreateBinary();
@@ -421,20 +508,60 @@ int can_logger_init(void)
     if (operation_done_signal == NULL)
     {
         ESP_LOGE("LOGGER", "Failed to create stop signal");
-        return 1;
+        goto cleanup;
     }
 
+    logger_task_handle = NULL;
     if (xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, &logger_task_handle) != pdPASS)
     {
         ESP_LOGE("LOGGER", "Failed to create task");
-        return 1;
+        logger_task_handle = NULL;
+        goto cleanup;
     }
 
     logger.initialized = true;
 
     return 0;
     // xTaskCreate(can_generator, "can_generator", 4096, NULL, 5, NULL);
-    
+
+cleanup:
+    if (logger_task_handle != NULL)
+    {
+        vTaskDelete(logger_task_handle);
+        logger_task_handle = NULL;
+    }
+    if (operation_done_signal != NULL)
+    {
+        vSemaphoreDelete(operation_done_signal);
+        operation_done_signal = NULL;
+    }
+    if (logger_lock != NULL)
+    {
+        vSemaphoreDelete(logger_lock);
+        logger_lock = NULL;
+    }
+    if (can_queue != NULL)
+    {
+        vQueueDelete(can_queue);
+        can_queue = NULL;
+    }
+    if (filesystem_mounted)
+    {
+        ret = esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
+        if (ret != ESP_OK)
+        {
+            ESP_LOGE("SD_CARD", "Failed to unmount filesystem during cleanup");
+        }
+    }
+    if (bus_initialized)
+    {
+        ret = spi_bus_free(host.slot);
+        if (ret != ESP_OK)
+        {
+            ESP_LOGE("SD_CARD", "Failed to free SPI bus during cleanup");
+        }
+    }
+    return 1;
 }
 
 

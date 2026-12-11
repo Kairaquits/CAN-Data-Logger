@@ -15,6 +15,7 @@
 #include <dirent.h>
 #include <errno.h>
 #include <stdatomic.h>
+#include <string.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -241,7 +242,7 @@ void can_logger(void *arg)
         {
             if (!write_frame(logger.file, &received_frame))
             {
-                ESP_LOGE("LOGGER", "Failed to write CAN frame to SD card");
+                ESP_LOGE("LOGGER", "Failed to write CAN frame: %s", strerror(errno));
             }
         }
 
@@ -252,9 +253,12 @@ void can_logger(void *arg)
             UBaseType_t pending_frames = uxQueueMessagesWaiting(can_queue);
             for (UBaseType_t i = 0; i < pending_frames; i++)
             {
-                if (!write_frame(logger.file, &received_frame))
+                if (xQueueReceive(can_queue, &received_frame, 0) == pdPASS)
                 {
-                    ESP_LOGE("LOGGER", "Failed to write queued CAN frame to SD card");
+                    if (!write_frame(logger.file, &received_frame))
+                    {
+                        ESP_LOGE("LOGGER", "Failed to write queued CAN frame to SD card");
+                    }
                 }
             }
 

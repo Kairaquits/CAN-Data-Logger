@@ -50,9 +50,7 @@ CanLogger logger = {
     .initialized = false,
     .logging_active = false,
     .file = NULL,
-    .dropped_frames = 0
-};
-
+    .dropped_frames = 0};
 
 int can_logger_log(CanLogger *logger, const CanFrame *frame);
 
@@ -252,7 +250,7 @@ void can_logger(void *arg)
         if (xTaskNotifyWait(0, UINT32_MAX, &command, 0) == pdTRUE)
         {
             UBaseType_t pending_frames = uxQueueMessagesWaiting(can_queue);
-            for (UBaseType_t i = 0; i< pending_frames; i++)
+            for (UBaseType_t i = 0; i < pending_frames; i++)
             {
                 if (!write_frame(logger.file, &received_frame))
                 {
@@ -265,6 +263,11 @@ void can_logger(void *arg)
                 if (fflush(logger.file) != 0)
                 {
                     ESP_LOGE("LOGGER", "Failed to flush log file");
+                }
+
+                if (fsync(fileno(logger.file)) != 0)
+                {
+                    ESP_LOGE("LOGGER", "Failed to synchronize log file");
                 }
 
                 if (ferror(logger.file))
@@ -431,8 +434,6 @@ void can_logger_flush(CanLogger *logger)
     xSemaphoreTake(operation_done_signal, portMAX_DELAY);
 }
 
-
-
 int can_logger_init(void)
 {
     esp_err_t ret;
@@ -563,5 +564,3 @@ cleanup:
     }
     return 1;
 }
-
-

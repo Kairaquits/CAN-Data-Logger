@@ -26,6 +26,13 @@ void can_generator(void *arg) // mock
             printf("Frame queued successfully\n");
         }
 
+        if (i == 4)
+        {
+            can_logger_flush(&logger);
+            printf("Flushed after 5 frames\n");
+            read_file("/sdcard/log.csv");
+        }
+
         vTaskDelay(pdMS_TO_TICKS(1000)); /* remove after testing */
     }
 

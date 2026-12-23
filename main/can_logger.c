@@ -44,7 +44,7 @@ QueueHandle_t can_queue = NULL;
 TaskHandle_t logger_task_handle = NULL;
 
 /* synchronization clock to prevent race conditions, only one task holds lock at a time (mutex)*/
-SemaphoreHandle_t logger_lock = NULL; /* identify mutex */
+SemaphoreHandle_t logger_lock = NULL; 
 SemaphoreHandle_t operation_done_signal = NULL;
 
 CanLogger logger = {

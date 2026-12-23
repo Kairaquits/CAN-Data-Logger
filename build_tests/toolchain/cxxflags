@@ -1,0 +1,7 @@
+"-specs=C:/Lpr_msports/can_logger_lut/build_tests/specs/picolibc.specs"
+-Wno-frame-address
+-mlongcalls
+-fno-builtin-memcpy
+-fno-builtin-memset
+-fno-builtin-bzero
+-fno-rtti

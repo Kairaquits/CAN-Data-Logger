@@ -6,7 +6,6 @@
 #include <stdint.h>
 #include <stdatomic.h>
 
-
 // struct
 
 typedef struct
@@ -27,8 +26,7 @@ typedef struct
     bool extended;
 } CanFrame;
 
-
-//logging functions
+// logging functions
 
 int can_logger_init(void);
 
@@ -42,8 +40,7 @@ void can_logger_flush(CanLogger *logger);
 
 uint32_t get_dropped_frames(CanLogger *logger);
 
-bool can_logger_is_ready(CanLogger *logger);
-
+bool can_logger_ready(CanLogger *logger);
 
 // filesystem functions
 
@@ -64,4 +61,3 @@ void list_files(const char *path);
 extern CanLogger logger;
 
 #endif
-

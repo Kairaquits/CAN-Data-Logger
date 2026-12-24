@@ -61,17 +61,17 @@ void create_file(const char *path) // suggested in deliverables list, can be rem
 
     if (f == NULL)
     {
-        ESP_LOGE("FILE", "Failed to create file");
+        ESP_LOGE("FILE", "Failed to create file.");
         return;
     }
 
     if (fclose(f) != 0)
     {
-        ESP_LOGE("FILE", "Failed to close file");
+        ESP_LOGE("FILE", "Failed to close file.");
         return;
     }
 
-    printf("File ready successfully\n");
+    printf("File %s is ready.\n", path);
 }
 
 void read_file(const char *path)
@@ -80,7 +80,7 @@ void read_file(const char *path)
 
     if (f == NULL)
     {
-        ESP_LOGE("FILE", "File failed to open for reading");
+        ESP_LOGE("FILE", "File failed to open for reading.");
         return;
     }
 
@@ -93,12 +93,12 @@ void read_file(const char *path)
 
     if (ferror(f))
     {
-        ESP_LOGE("FILE", "Failed while reading file");
+        ESP_LOGE("FILE", "Failed while reading file.");
     }
 
     if (fclose(f) != 0)
     {
-        ESP_LOGE("FILE", "Failed to close file after reading");
+        ESP_LOGE("FILE", "Failed to close file after reading.");
     }
 }
 
@@ -108,23 +108,23 @@ void append_file(const char *path, const char *data)
 
     if (f == NULL)
     {
-        ESP_LOGE("FILE", "File failed to open for reading");
+        ESP_LOGE("FILE", "File failed to open for reading.");
         return;
     }
 
     if (fprintf(f, "%s", data) < 0)
     {
-        ESP_LOGE("FILE", "Failed to append to file");
+        ESP_LOGE("FILE", "Failed to append to file.");
     }
 
     if (ferror(f))
     {
-        ESP_LOGE("FILE", "File stream error while appending");
+        ESP_LOGE("FILE", "File stream error while appending.");
     }
 
     if (fclose(f) != 0)
     {
-        ESP_LOGE("FILE", "Failed to close file after appending");
+        ESP_LOGE("FILE", "Failed to close file after appending.");
     }
 }
 
@@ -133,7 +133,7 @@ void delete_file(const char *path)
 
     if (unlink(path) != 0)
     {
-        ESP_LOGE("FILE", "Failed to delete file");
+        ESP_LOGE("FILE", "Failed to delete file.");
         return;
     }
 
@@ -145,22 +145,22 @@ void rename_file(const char *old_path, const char *new_path)
 
     if (rename(old_path, new_path) != 0)
     {
-        ESP_LOGE("FILE", "Failed to rename file");
+        ESP_LOGE("FILE", "Failed to rename file.");
         return;
     }
 
-    printf("File renamed to %s\n", new_path);
+    printf("File renamed to %s.\n", new_path);
 }
 
 void create_dir(const char *path)
 {
     if (mkdir(path, 0777) != 0)
     {
-        ESP_LOGE("DIR", "Failed to create directory");
+        ESP_LOGE("DIR", "Failed to create directory.");
         return;
     }
 
-    printf("Directory created successfully\n");
+    printf("Directory created successfully!\n");
 }
 
 void list_files(const char *path)
@@ -170,7 +170,7 @@ void list_files(const char *path)
 
     if (dir == NULL)
     {
-        ESP_LOGE("DIR", "Failed to open directory");
+        ESP_LOGE("DIR", "Failed to open directory.");
         return;
     }
 
@@ -182,7 +182,7 @@ void list_files(const char *path)
         {
             if (errno != 0)
             {
-                ESP_LOGE("DIR", "Failed to read directory");
+                ESP_LOGE("DIR", "Failed to read directory.");
             }
             break;
         }
@@ -192,7 +192,7 @@ void list_files(const char *path)
 
     if (closedir(dir) != 0)
     {
-        ESP_LOGE("DIR", "Failed to close directory");
+        ESP_LOGE("DIR", "Failed to close directory.");
     }
 }
 
@@ -242,7 +242,7 @@ void can_logger(void *arg)
         {
             if (!write_frame(logger.file, &received_frame))
             {
-                ESP_LOGE("LOGGER", "Failed to write CAN frame: %s", strerror(errno));
+                ESP_LOGE("LOGGER", "Failed to write CAN frame: %s.", strerror(errno));
             }
         }
 
@@ -257,7 +257,7 @@ void can_logger(void *arg)
                 {
                     if (!write_frame(logger.file, &received_frame))
                     {
-                        ESP_LOGE("LOGGER", "Failed to write queued CAN frame to SD card");
+                        ESP_LOGE("LOGGER", "Failed to write queued CAN frame to SD card.");
                     }
                 }
             }
@@ -266,24 +266,24 @@ void can_logger(void *arg)
             {
                 if (fflush(logger.file) != 0)
                 {
-                    ESP_LOGE("LOGGER", "Failed to flush log file");
+                    ESP_LOGE("LOGGER", "Failed to flush log file.");
                 }
 
                 if (fsync(fileno(logger.file)) != 0)
                 {
-                    ESP_LOGE("LOGGER", "Failed to synchronize log file");
+                    ESP_LOGE("LOGGER", "Failed to synchronize log file.");
                 }
 
                 if (ferror(logger.file))
                 {
-                    ESP_LOGE("LOGGER", "Log file stream error during flush");
+                    ESP_LOGE("LOGGER", "Log file stream error during flush.");
                 }
 
                 if (command == LOGGER_STOP)
                 {
                     if (fclose(logger.file) != 0)
                     {
-                        ESP_LOGE("LOGGER", "Failed to close log file");
+                        ESP_LOGE("LOGGER", "Failed to close log file.");
                     }
 
                     xSemaphoreTake(logger_lock, portMAX_DELAY);
@@ -293,12 +293,12 @@ void can_logger(void *arg)
             }
             else
             {
-                ESP_LOGE("LOGGER", "Received file operation command without an open log file");
+                ESP_LOGE("LOGGER", "Received file operation command without an open log file.");
             }
 
             if (xSemaphoreGive(operation_done_signal) != pdTRUE)
             {
-                ESP_LOGE("LOGGER", "Failed to signal file operation completion");
+                ESP_LOGE("LOGGER", "Failed to signal file operation completion.");
             }
         }
     }
@@ -308,13 +308,13 @@ int can_logger_start(CanLogger *logger, const char *filename)
 {
     if (!logger->initialized)
     {
-        ESP_LOGE("LOGGER", "Logger not initialized");
+        ESP_LOGE("LOGGER", "Logger not initialized.");
         return 1;
     }
 
     if (logger->file != NULL)
     {
-        ESP_LOGE("LOGGER", "Logging session already active");
+        ESP_LOGE("LOGGER", "Logging session already active.");
         return 1;
     }
 
@@ -322,16 +322,16 @@ int can_logger_start(CanLogger *logger, const char *filename)
 
     if (logger->file == NULL)
     {
-        ESP_LOGE("LOGGER", "Failed to open log file");
+        ESP_LOGE("LOGGER", "Failed to open log file.");
         return 1;
     }
 
     if (setvbuf(logger->file, NULL, _IOFBF, 8192) != 0)
     { /* accumulate frames into buffer for batch-writing, 8KB buffer size*/
-        ESP_LOGE("BUFFER", "Buffer configuration unsuccessful");
+        ESP_LOGE("BUFFER", "Buffer configuration unsuccessful.");
         if (fclose(logger->file) != 0)
         {
-            ESP_LOGE("LOGGER", "Failed to close log file after buffer setup failure");
+            ESP_LOGE("LOGGER", "Failed to close log file after buffer setup failure.");
         }
         logger->file = NULL;
         return 1;
@@ -340,10 +340,10 @@ int can_logger_start(CanLogger *logger, const char *filename)
     int header_result = fprintf(logger->file, "timestamp_us,can_id,dlc,data\n");
     if (header_result < 0 || ferror(logger->file))
     {
-        ESP_LOGE("LOGGER", "Failed to write CSV header");
+        ESP_LOGE("LOGGER", "Failed to write CSV header.");
         if (fclose(logger->file) != 0)
         {
-            ESP_LOGE("LOGGER", "Failed to close log file after header write failure");
+            ESP_LOGE("LOGGER", "Failed to close log file after header write failure.");
         }
         logger->file = NULL;
         return 1;
@@ -464,7 +464,7 @@ int can_logger_init(void)
     ret = spi_bus_initialize(host.slot, &bus_cfg, SDSPI_DEFAULT_DMA);
     if (ret != ESP_OK)
     {
-        ESP_LOGE("SD_CARD", "Failed to initalize SPI bus");
+        ESP_LOGE("SD_CARD", "Failed to initialize SPI bus.");
         goto cleanup;
     }
     bus_initialized = true;
@@ -481,11 +481,11 @@ int can_logger_init(void)
     {
         if (ret == ESP_FAIL)
         {
-            ESP_LOGE("SD_CARD", "Failed to mount filesystem");
+            ESP_LOGE("SD_CARD", "Failed to mount filesystem.");
         }
         else
         {
-            ESP_LOGE("SD_CARD", "Failed to initialize the card");
+            ESP_LOGE("SD_CARD", "Failed to initialize the card.");
         }
         goto cleanup;
     }
@@ -497,14 +497,14 @@ int can_logger_init(void)
     can_queue = xQueueCreate(600, sizeof(CanFrame));
     if (can_queue == NULL)
     {
-        ESP_LOGE("LOGGER", "Failed to create queue");
+        ESP_LOGE("LOGGER", "Failed to create queue.");
         goto cleanup;
     }
 
     logger_lock = xSemaphoreCreateMutex();
     if (logger_lock == NULL)
     {
-        ESP_LOGE("MUTEX", "Failed to create lock");
+        ESP_LOGE("MUTEX", "Failed to create lock.");
         goto cleanup;
     }
 
@@ -512,14 +512,14 @@ int can_logger_init(void)
 
     if (operation_done_signal == NULL)
     {
-        ESP_LOGE("LOGGER", "Failed to create stop signal");
+        ESP_LOGE("LOGGER", "Failed to create stop signal.");
         goto cleanup;
     }
 
     logger_task_handle = NULL;
     if (xTaskCreate(can_logger, "can_logger", 4096, NULL, 6, &logger_task_handle) != pdPASS)
     {
-        ESP_LOGE("LOGGER", "Failed to create task");
+        ESP_LOGE("LOGGER", "Failed to create task.");
         logger_task_handle = NULL;
         goto cleanup;
     }
@@ -555,7 +555,7 @@ cleanup:
         ret = esp_vfs_fat_sdcard_unmount(MOUNT_POINT, card);
         if (ret != ESP_OK)
         {
-            ESP_LOGE("SD_CARD", "Failed to unmount filesystem during cleanup");
+            ESP_LOGE("SD_CARD", "Failed to unmount filesystem during cleanup.");
         }
     }
     if (bus_initialized)
@@ -563,7 +563,7 @@ cleanup:
         ret = spi_bus_free(host.slot);
         if (ret != ESP_OK)
         {
-            ESP_LOGE("SD_CARD", "Failed to free SPI bus during cleanup");
+            ESP_LOGE("SD_CARD", "Failed to free SPI bus during cleanup.");
         }
     }
     return 1;

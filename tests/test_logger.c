@@ -1,8 +1,33 @@
 #include "../main/can_logger.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include <esp_log.h>
 
-void can_generator(void *arg) 
+int count_csv_rows(const char *path)
+{
+    FILE *f = fopen(path, "r");
+    int ch;
+    int counter = 0;
+
+    if (f == NULL)
+    {
+        ESP_LOGE("FILE", "File failed to open for reading.");
+        return -1;
+    }
+
+    while ((ch = fgetc(f)) != EOF)
+    {
+        if (ch == '\n')
+        {
+            counter += 1;
+        }
+    }
+
+    fclose(f);
+    return counter - 1;
+}
+
+void can_generator(void *arg)
 {
     CanFrame frame = {
         .timestamp = 1000000,
@@ -13,23 +38,23 @@ void can_generator(void *arg)
 
     for (int i = 0; i < 10; i++)
     {
-        printf("Mock CAN frame\n");
+        printf("Mock CAN frame.\n");
         int status = can_logger_log(&logger, &frame);
 
         if (status == 1)
         {
-            printf("Frame not queued\n");
+            printf("Frame not queued.\n");
         }
         else
         {
-            printf("Frame queued successfully\n");
+            printf("Frame queued successfully!\n");
         }
 
         // FLUSH TEST
         if (i == 4)
         {
             can_logger_flush(&logger);
-            printf("Flushed after 5 frames\n");
+            printf("Flushed after 5 frames.\n");
             read_file("/sdcard/log.csv");
         }
 
@@ -41,10 +66,10 @@ void can_generator(void *arg)
     read_file("/sdcard/log.csv");
 
     // Test logging after stopping
-    printf("Inactive logging status: %d\n", can_logger_log(&logger, &frame));
+    printf("Inactive logging status: %d.\n", can_logger_log(&logger, &frame));
 
     // Test invalid file path
-    printf("Invalid path status: %d\n", can_logger_start(&logger, "/sdcard/nonexistent/log.csv"));
+    printf("Invalid path status: %d.\n", can_logger_start(&logger, "/sdcard/nonexistent/log.csv"));
 
     // Test restart
     if (can_logger_start(&logger, "/sdcard/log2.csv") == 0)
@@ -66,7 +91,7 @@ void can_generator(void *arg)
 
         // Invalid DLC
         frame.dlc = 9;
-        printf("Invalid DLC status: %d\n", can_logger_log(&logger, &frame));
+        printf("Invalid DLC status: %d.\n", can_logger_log(&logger, &frame));
 
         can_logger_flush(&logger);
         read_file("/sdcard/log2.csv");
@@ -87,9 +112,14 @@ void can_generator(void *arg)
 
         can_logger_stop(&logger);
 
-        printf("Failed submissions: %d\n", failed);
+        printf("Failed submissions: %d.\n", failed);
 
-        printf("Dropped frames: %lu\n", (unsigned long)(get_dropped_frames(&logger) - dropped_before));
+        printf("Dropped frames: %lu.\n", (unsigned long)(get_dropped_frames(&logger) - dropped_before));
+
+        int saved = count_csv_rows("/sdcard/log2.csv");
+        int expected = 11 + (2000 - failed); //  include 11 frames from prev tests
+
+        printf("Saved: %d, Expected: %d \n", saved, expected);
     }
 
     vTaskDelete(NULL); // terminate mock generator task
@@ -111,7 +141,7 @@ void app_main(void)
     read_file("/sdcard/test/example.txt");
 
     list_files("/sdcard/test");
-    rename_file("/sdcard/test/example.txt","/sdcard/test/new.txt");
+    rename_file("/sdcard/test/example.txt", "/sdcard/test/new.txt");
     list_files("/sdcard/test");
 
     delete_file("/sdcard/test/new.txt");

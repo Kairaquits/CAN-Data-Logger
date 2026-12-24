@@ -17,7 +17,7 @@ void can_generator(void *arg) // mock generator
 
         if (status == 1)
         {
-            printf("Frame not queued\n");
+            printf("Frame not queued.\n");
         }
 
         // Flush during active logging

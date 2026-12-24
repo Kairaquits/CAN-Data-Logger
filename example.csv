@@ -1,0 +1,4 @@
+timestamp_us,can_id,dlc,data
+1000000,0x123,2,AA BB
+1000000,0x18FF50E5,3,AA BB 00
+

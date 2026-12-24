@@ -226,3 +226,18 @@ timestamp_us,can_id,dlc,data
 
 CAN IDs and payload bytes are represented in hexadecimal format.
 Payload bytes are separated by spaces.
+
+## Testing Status
+
+| Test | Environment | Status |
+|---|---|---|
+| SD card initialization and mounting | Wokwi | Passed |
+| Filesystem operations | Wokwi | Passed |
+| CAN frame logging | Wokwi | Passed |
+| Start, stop and flush operations | Wokwi | Passed |
+| Error handling | Wokwi | Passed |
+| Queue overflow and dropped-frame tracking | Wokwi | Passed |
+| Throughput (≥ 2000 frames/s) | Physical hardware | Pending |
+| CAN frame submission latency | Physical hardware | Pending |
+| Continuous logging (1 hour, zero dropped frames) | Physical hardware | Pending |
+

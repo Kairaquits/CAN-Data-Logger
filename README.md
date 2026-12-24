@@ -1,6 +1,17 @@
 
 # ESP32 CAN Data Logger
 
+## Quick Links
+
+- [Overview](#overview)
+- [Features](#features)
+- [Hardware and Software Configuration](#hardware-and-software-configuration)
+- [Driver Architecture](#driver-architecture)
+- [Build and Run](#build-and-run)
+- [Testing](#testing)
+- [API Reference](#api-reference)
+- [CSV Output Format](#csv-output-format)
+
 ## Overview
 
 A CAN data logger for the LPR Motorsports Formula Student team, developing in C (ESP-IDF). The non-blocking driver records CAN frames into CSV files on a FAT32-formatted SD card. FreeRTOS is used for task scheduling, queuing, and synchronization, along with a separate background task handling buffered file writing. 
@@ -59,7 +70,7 @@ CAN frame reception and SD card writing are separated using FreeRTOS tasks and q
 ```mermaid
 flowchart TD
     A[CAN Receiver / Mock Generator] --> B[can_logger_log]
-    B --> C[FreeRTOS Queue - 600 frames]
+    B --> C[FreeRTOS Queue]
     C --> D[Background Logging Task]
     D --> E[Buffered CSV Writing]
     E --> F[SD Card]
@@ -202,3 +213,16 @@ Test results and error messages are displayed in the serial monitor.
 - File and directory paths must include the SD card mount
 point (`/sdcard`). 
 - Do not modify, delete or rename a CSV file while CAN frames are being logged to it. Stop logging first.
+
+## CSV Output Format
+
+CAN frames are stored in CSV files using the following format:
+
+```csv
+timestamp_us,can_id,dlc,data
+1000000,0x123,2,AA BB
+1000000,0x18FF50E5,3,AA BB 00
+```
+
+CAN IDs and payload bytes are represented in hexadecimal format.
+Payload bytes are separated by spaces.

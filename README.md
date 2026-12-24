@@ -3,7 +3,9 @@
 
 ## Overview
 
-A non-blocking vehicle CAN data logging driver developed for the LPR Motorsports Formula Student team. The driver is implemented in C (ESP-IDF), and records CAN frames into CSV files on a FAT32-formatted SD card. FreeRTOS is used for task scheduling, queuing, and synchronization, along with a separate background task handling buffered file writing. 
+A CAN data logger for the LPR Motorsports Formula Student team, developing in C (ESP-IDF). The non-blocking driver records CAN frames into CSV files on a FAT32-formatted SD card. FreeRTOS is used for task scheduling, queuing, and synchronization, along with a separate background task handling buffered file writing. 
+
+Note: Current driver uses a mock CAN generator to demonstrate functionality. 
 
 ## Features
 
@@ -108,5 +110,95 @@ typedef struct
 - An atomic variable is used to count dropped frames without aquiring mutex. 
 - To communicate stop/flush commands: task notifications and binary semaphore signals are sent to and from the background task, respectively.
 
+## Build and Run
 
+### Windows
 
+Open the ESP-IDF terminal in VS Code and build the project:
+
+```bash
+idf.py -D RUN_TESTS=OFF build
+```
+
+### Linux
+
+Activate the ESP-IDF environment:
+
+```bash
+source ~/esp/esp-idf/export.sh
+```
+
+Build the project:
+
+```bash
+idf.py -D RUN_TESTS=OFF build
+```
+
+### Wokwi Simulation
+
+After building the project, open the VS Code command palette
+`Ctrl+Shift+P` > `Wokwi: Start Simulator`
+
+The serial monitor (terminal) displays the logging output and CSV file contents.
+
+## Testing
+
+The test application (`tests/test_logger.c`) verifies filesystem
+operations, CAN frame logging, error handling and queue overflow.
+
+### Windows
+
+Open the ESP-IDF terminal in VS Code and build the test application:
+
+```bash
+idf.py -D RUN_TESTS=ON build
+```
+
+### Linux
+
+Activate the ESP-IDF environment:
+
+```bash
+source ~/esp/esp-idf/export.sh
+```
+
+Build the test application:
+
+```bash
+idf.py -D RUN_TESTS=ON build
+```
+
+### Running Tests
+
+Start the Wokwi simulator after building the test application.
+Test results and error messages are displayed in the serial monitor.
+
+## API Reference
+
+### CAN Logging Functions
+
+| Function | Description | Return Value |
+|---|---|---|
+| `can_logger_init()` | Initializes the SD card, filesystem and FreeRTOS resources. | 0 on success, 1 on failure |
+| `can_logger_start(logger, filename)` | Starts a logging session and creates or overwrites the specified CSV file. | 0 on success, 1 on failure |
+| `can_logger_log(logger, frame)` | Attempts to enqueue a CAN frame without blocking. | 0 on success, 1 on failure |
+| `can_logger_flush(logger)` | Processes pending frames and flushes buffered data without stopping logging. | void |
+| `can_logger_stop(logger)` | Stops logging, processes remaining frames and closes the file. | void |
+| `get_dropped_frames(logger)` | Returns the cumulative dropped-frame count. | uint32_t |
+| `can_logger_ready(logger)` | Checks whether the driver has been initialized. | bool |
+
+### Filesystem Functions
+
+| Function | Description |
+|---|---|
+| `create_file(path)` | Creates a file if it does not already exist. |
+| `read_file(path)` | Reads and prints the contents of a file. |
+| `append_file(path, data)` | Appends data to a file or creates it if it does not exist. |
+| `delete_file(path)` | Deletes the specified file. |
+| `rename_file(old_path, new_path)` | Renames or moves a file. |
+| `create_dir(path)` | Creates a directory. |
+| `list_files(path)` | Lists the contents of a directory. |
+
+- File and directory paths must include the SD card mount
+point (`/sdcard`). 
+- Do not modify, delete or rename a CSV file while CAN frames are being logged to it. Stop logging first.

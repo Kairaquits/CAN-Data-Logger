@@ -70,7 +70,7 @@ CAN frame reception and SD card writing are separated using FreeRTOS tasks and q
 
 ```mermaid
 flowchart TD
-    A[CAN Receiver / Mock Generator] --> B[can_logger_log]
+    A[CAN Receiver / Mock Generator] --> B["can_logger_log()"]
     B --> C[FreeRTOS Queue]
     C --> D[Background Logging Task]
     D --> E[Buffered CSV Writing]

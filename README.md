@@ -11,6 +11,7 @@
 - [Testing](#testing)
 - [API Reference](#api-reference)
 - [CSV Output Format](#csv-output-format)
+- [Testing Status](#testing-status)
 
 ## Overview
 

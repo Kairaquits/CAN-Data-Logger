@@ -15,7 +15,7 @@
 
 ## Overview
 
-A CAN data logger for the LPR Motorsports Formula Student team, developing in C (ESP-IDF). The non-blocking driver records CAN frames into CSV files on a FAT32-formatted SD card. FreeRTOS is used for task scheduling, queuing, and synchronization, along with a separate background task handling buffered file writing. 
+A CAN data logger for the LPR Motorsports Formula Student team, developed in C (ESP-IDF). The non-blocking driver records CAN frames into CSV files on a FAT32-formatted SD card. FreeRTOS is used for task scheduling, queuing, and synchronization, along with a separate background task handling buffered file writing. 
 
 Note: Current driver uses a mock CAN generator to demonstrate functionality. 
 
